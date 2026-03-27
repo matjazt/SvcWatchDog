@@ -37,7 +37,7 @@ using namespace std;
 
 EmailSender* EmailSender::m_instance = nullptr;
 
-EmailSender::EmailSender() noexcept : m_sslFlag(CURLUSESSL_ALL), m_timeout(120000) {}
+EmailSender::EmailSender() noexcept : m_sslFlag(CURLUSESSL_ALL), m_verifySsl(true), m_timeout(120000) {}
 
 EmailSender::~EmailSender() = default;
 
@@ -63,6 +63,9 @@ void EmailSender::Configure(JsonConfig& cfg, const string& section)
 
     m_sslFlag = cfg.GetNumber(section, "sslFlag", m_sslFlag);
     LOGSTR() << "sslFlag=" << m_sslFlag;
+
+    m_verifySsl = cfg.GetBool(section, "verifySsl", m_verifySsl);
+    LOGSTR() << "verifySsl=" << m_verifySsl;
 
     m_username = Crypto.GetPossiblyEncryptedConfigurationString(Cfg, section, "username", "");
     LOGSTR() << "username=" << m_username;
@@ -125,6 +128,9 @@ int EmailSender::SendSimpleEmail(const string& subject, const string& utf8body, 
     curl_easy_setopt(curl, CURLOPT_URL, m_smtpServerUrl.c_str());
 
     curl_easy_setopt(curl, CURLOPT_USE_SSL, m_sslFlag);
+
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, m_verifySsl ? 1L : 0L);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, m_verifySsl ? 2L : 0L);
 
     if (!m_username.empty())
     {

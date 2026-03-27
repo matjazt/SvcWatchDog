@@ -24,7 +24,9 @@ class EmailSender
     static EmailSender* m_instance;
 
     std::string m_smtpServerUrl;
-    int m_sslFlag;  // see CURLOPT_USE_SSL option in libcurl
+    int m_sslFlag;     // see CURLOPT_USE_SSL option in libcurl
+    bool m_verifySsl;  // whether to verify the server's SSL certificate - see CURLOPT_SSL_VERIFYPEER and CURLOPT_SSL_VERIFYHOST options in
+                       // libcurl
     std::string m_username;
     std::string m_password;
     std::string m_defaultSourceAddress;

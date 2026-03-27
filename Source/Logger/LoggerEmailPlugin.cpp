@@ -86,11 +86,6 @@ LogLevel LoggerEmailPlugin::MinLogLevel() { return m_minLogLevel; }
 
 void LoggerEmailPlugin::Log(LogLevel level, const string& message)
 {
-    if (level < m_minLogLevel)
-    {
-        return;
-    }
-
     // we deliberately ignore the logs from EmailSender, because we don't want them to start an email sending loop
     if (m_minLogLevel <= level && message.find("EmailSender") == string::npos)
     {
