@@ -30,11 +30,16 @@
 #define _LOGGER_H_
 
 #include <JsonConfig/JsonConfig.h>
+#include <SimpleTools/SyncEvent.h>
 #include <vector>
 #include <queue>
 #include <sstream>
 #include <thread>
 #include <atomic>
+
+#ifdef STRIPPED_BUILD
+#error "This file should not be included in stripped builds. Use LoggerWrapper.h instead."
+#endif
 
 enum LogLevel
 {
@@ -163,19 +168,35 @@ class Logger
         }                                                                                                                         \
     } while (0)
 
+#define LOG_DISCARD_EXPR(EXPR)                                                               \
+    do                                                                                       \
+    {                                                                                        \
+        if (false)                                                                           \
+        {                                                                                    \
+            using __log_discard_t__ = decltype(std::declval<std::ostringstream&>() << EXPR); \
+            (void)sizeof(__log_discard_t__);                                                 \
+        }                                                                                    \
+    } while (0)
+
 // logging macros which causes the logs to only *compile* in debug mode, so they have no impact whatsoever in release mode
-#if (defined(_DEBUG) || defined(FORCE_LOG_DEBUG)) && !defined(PREVENT_LOG_DEBUG)
+#if (defined(_DEBUG) || defined(FORCE_LOG_DEBUG)) && !defined(PREVENT_LOG_DEBUG) && !defined(PREVENT_LOGGING)
 #define LOG_DEBUG(a) LOGSTR(Debug) << a;
 #define LOG_DEBUG_ENABLED
 #else
-#define LOG_DEBUG(a) ;
+#define LOG_DEBUG(a) LOG_DISCARD_EXPR(a)
 #endif
 
-#if (defined(_DEBUG) || defined(FORCE_LOG_VERBOSE)) && !defined(PREVENT_LOG_VERBOSE)
+#if (defined(_DEBUG) || defined(FORCE_LOG_VERBOSE)) && !defined(PREVENT_LOG_VERBOSE) && !defined(PREVENT_LOGGING)
 #define LOG_VERBOSE(a) LOGSTR(Verbose) << a;
 #define LOG_VERBOSE_ENABLED
 #else
-#define LOG_VERBOSE(a) ;
+#define LOG_VERBOSE(a) LOG_DISCARD_EXPR(a)
+#endif
+
+#if !defined(PREVENT_LOGGING)
+#define LOG_ANY(level, a) LOGSTR(level) << a;
+#else
+#define LOG_ANY(level, a) LOG_DISCARD_EXPR(a)
 #endif
 
 class LoggerStream

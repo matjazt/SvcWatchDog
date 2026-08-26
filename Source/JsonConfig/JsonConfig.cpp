@@ -52,6 +52,7 @@ void JsonConfig::Load(const filesystem::path& filePath)
     try
     {
         m_json = json::parse(jsonText);
+        m_loadedFilePath = filesystem::absolute(filePath);
     }
     catch (...)
     {
@@ -60,6 +61,8 @@ void JsonConfig::Load(const filesystem::path& filePath)
         throw;
     }
 }
+
+const filesystem::path& JsonConfig::GetLoadedFilePath() const noexcept { return m_loadedFilePath; }
 
 json* JsonConfig::GetJson(const string& path) { return path.empty() ? &m_json : FindKey(path, ""); }
 

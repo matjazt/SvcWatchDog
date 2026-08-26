@@ -29,6 +29,10 @@
 #ifndef _JSONCONFIG_H_
 #define _JSONCONFIG_H_
 
+#ifdef STRIPPED_BUILD
+#error "This file should not be included in stripped builds. Use JsonConfigWrapper.h instead."
+#endif
+
 #include <SimpleTools/SimpleTools.h>
 // #undef snprintf
 #include <nlohmann/json.hpp>
@@ -59,6 +63,7 @@ class JsonConfig
     static void SetInstance(JsonConfig* instance) noexcept;
 
     void Load(const std::filesystem::path& filePath);
+    const std::filesystem::path& GetLoadedFilePath() const noexcept;
     json* GetJson(const std::string& path = "");
 
     std::string GetString(const std::string& path, const std::string& key, const std::string& defaultValue = "");
@@ -77,7 +82,7 @@ class JsonConfig
         json* sectionData = GetJson(section);
         if (!sectionData)
         {
-            throw std::runtime_error("configuration section '" + section + "' not found");
+            THROW_STD_RUNTIME_ERROR("configuration section '" + section + "' not found");
         }
 
         try
@@ -86,7 +91,7 @@ class JsonConfig
         }
         catch (const std::exception& e)
         {
-            throw std::runtime_error("Failed to parse configuration section '" + section + "': " + e.what());
+            THROW_STD_RUNTIME_ERROR("Failed to parse configuration section '" + section + "': " + e.what());
         }
     }
 
@@ -94,6 +99,7 @@ class JsonConfig
     static JsonConfig* m_instance;
 
     json m_json;
+    std::filesystem::path m_loadedFilePath;
 
     json* FindKey(const std::string& path, const std::string& key);
     template <typename T>

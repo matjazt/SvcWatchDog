@@ -253,6 +253,7 @@
     <ClCompile Include="Source\Logger\LoggerEmailPlugin.cpp" />
     <ClCompile Include="Source\SimpleTools\SimpleCrypto.cpp" />
     <ClCompile Include="Source\SimpleTools\SimpleTools.cpp" />
+    <ClCompile Include="Source\SimpleTools\SyncEvent.cpp" />
     <ClCompile Include="Source\SvcWatchDog\SvcWatchDog.cpp" />
     <ClCompile Include="Source\SvcWatchDog\Main.cpp" />
     <ClCompile Include="Source\Logger\Logger.cpp" />
@@ -268,6 +269,7 @@
     <ClInclude Include="Include\SimpleTools\GenericRegistry.h" />
     <ClInclude Include="Include\SimpleTools\SimpleCrypto.h" />
     <ClInclude Include="Include\SimpleTools\SimpleTools.h" />
+    <ClInclude Include="Include\SimpleTools\SyncEvent.h" />
     <ClInclude Include="Include\SvcWatchDog\resource.h" />
     <ClInclude Include="Include\SvcWatchDog\SvcWatchDog.h" />
     <ClInclude Include="Include\Logger\Logger.h" />

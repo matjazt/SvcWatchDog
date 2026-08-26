@@ -192,7 +192,7 @@ void Logger::Log(LogLevel level, const string& message, const char* file, const 
         // get the thread id - we deliberately truncate the hash to 32 bits, because it should be good enough for our purposes.
         const uint32_t threadIdHash = (uint32_t)std::hash<std::thread::id>{}(std::this_thread::get_id());
         // convert it to a string
-#ifdef WIN32
+#ifdef _MSC_VER
 #pragma warning(suppress : 6031)
 #endif
         snprintf(threadIdPrefix, sizeof(threadIdPrefix), "%08x: ", threadIdHash);
@@ -387,7 +387,7 @@ void Logger::FlushFileQueue()
         GetCurrentLocalTime(localTime, dummy);
 
         char timestamp[32];
-#ifdef WIN32
+#ifdef _MSC_VER
 #pragma warning(suppress : 6031)
 #endif
         snprintf(timestamp, sizeof(timestamp) - 1, "%04d%02d%02d%02d%02d%02d", localTime.tm_year + 1900, localTime.tm_mon + 1,

@@ -49,6 +49,9 @@
     <ClCompile Include="Source\SimpleTools\SimpleCrypto.cpp">
       <Filter>Tools</Filter>
     </ClCompile>
+    <ClCompile Include="Source\SimpleTools\SyncEvent.cpp">
+      <Filter>Tools</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Include\Logger\Logger.h">
@@ -86,6 +89,9 @@
       <Filter>Tools</Filter>
     </ClInclude>
     <ClInclude Include="Include\PicoSHA2\picosha2.h">
+      <Filter>Tools</Filter>
+    </ClInclude>
+    <ClInclude Include="Include\SimpleTools\SyncEvent.h">
       <Filter>Tools</Filter>
     </ClInclude>
   </ItemGroup>

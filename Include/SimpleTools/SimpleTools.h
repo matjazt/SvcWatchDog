@@ -32,12 +32,18 @@
 #include <string>
 #include <vector>
 #include <span>
-#include <map>
 #include <filesystem>
-#include <mutex>
-#include <condition_variable>
-
 #include <string.h>
+
+// default throw macros, can be overridden by the including project, for example to abort execution on platforms
+// where exceptions are not supported or desired
+#ifndef THROW_STD_RUNTIME_ERROR
+#define THROW_STD_RUNTIME_ERROR(msg) throw std::runtime_error(msg)
+#endif
+
+#ifndef THROW_STD_INVALID_ARGUMENT
+#define THROW_STD_INVALID_ARGUMENT(msg) throw std::invalid_argument(msg)
+#endif
 
 #define SAFE_STRING_COPY(t, s)                                                                         \
     do                                                                                                 \
@@ -111,6 +117,14 @@
 #define TOCHAR(s) (static_cast<char>(s))
 #define TOUCHAR(s) (static_cast<unsigned char>(s))
 
+inline double POW2(double a) { return a * a; }
+
+inline double POW3(double a) { return a * a * a; }
+
+inline double POW4(double a) { return a * a * a * a; }
+
+inline double POW5(double a) { return a * a * a * a * a; }
+
 #define DELETE_COPY_AND_ASSIGNMENT(ClassName) \
     ClassName(const ClassName&) = delete;     \
     ClassName& operator=(const ClassName&) = delete;
@@ -152,6 +166,10 @@ std::string NumberFormat(T num, const char* formatString)
 
 std::vector<std::string> Split(const std::string& str, char delimiter);
 std::string JoinStrings(const std::vector<std::string>& words, const std::string& delimiter);
+
+/// Parse @p s as a double. Throws std::invalid_argument if @p s contains any trailing
+/// non-numeric characters after the value (e.g. "1.23haha" or "1e4a").
+double ParseStrictDouble(const std::string& s);
 
 template <typename T>
 std::string AnythingToString(const T& value)
@@ -203,7 +221,7 @@ std::vector<std::string> PairNamesAndValues(const std::span<const std::string>& 
     std::vector<std::string> result;
     if (names.size() != values.size())
     {
-        throw std::runtime_error("PairNamesAndValues: names size does not match values size");
+        THROW_STD_RUNTIME_ERROR("PairNamesAndValues: names size does not match values size");
     }
 
     result.reserve(names.size());
@@ -224,7 +242,7 @@ std::string BytesToHexString(const std::vector<uint8_t>& data);
 std::string GetFileStem(const char* file);
 std::string GetLocationPrefix(const char* file, const char* funcSignature);
 
-#ifdef WIN32
+#ifdef _MSC_VER
 
 #define SAFE_CLOSE_HANDLE(h) \
     do                       \
@@ -243,7 +261,8 @@ std::string GetLocationPrefix(const char* file, const char* funcSignature);
 
 #endif
 
-#ifdef LINUX
+#ifdef __GNUC__
+// GCC (or Clang pretending to be GCC)
 
 #define UNIX
 
@@ -272,329 +291,6 @@ std::string GetLocationPrefix(const char* file, const char* funcSignature);
 
 #define FUNC_SIGNATURE __PRETTY_FUNCTION__
 
-#endif
-
-/**
- * @class SyncEvent
- * @brief A thread synchronization primitive that mimics the behavior of Win32 event objects.
- * It allows threads to wait for or signal events.
- *
- * SyncEvent provides a mechanism for threads to wait until an event is signaled.
- * It supports both manual-reset and auto-reset modes:
- * - In manual-reset mode, the event remains signaled until explicitly reset.
- * - In auto-reset mode, the event automatically resets after releasing a single waiting thread.
- *
- * Typical usage:
- * - One or more threads call WaitForSingleEvent() to wait for the event to be signaled.
- * - Another thread calls SetEvent() to signal the event, releasing waiting threads.
- * - ResetEvent() can be used to reset the event to the non-signaled state (manual-reset mode).
- *
- * @note This class is thread-safe.
- */
-class SyncEvent
-{
-   public:
-    /**
-     * @brief Constructs a SyncEvent.
-     * @param initialState Initial signaled state of the event.
-     * @param autoReset If true, event is auto-reset; otherwise, manual-reset.
-     */
-    SyncEvent(bool initialState, bool autoReset);
-
-    // prevent copying and assignment
-    DELETE_COPY_AND_ASSIGNMENT(SyncEvent);
-
-    /**
-     * @brief Sets the event to the signaled state.
-     *        Wakes one or all waiting threads depending on auto-reset mode.
-     * @return true if the event was not signaled before the call, false if it was already signaled.
-     */
-    bool SetEvent();
-
-    /**
-     * @brief Resets the event to the non-signaled state.
-     * @return true if the event was signaled before the call, false if it was already non-signaled.
-     */
-    bool ResetEvent();
-
-    /**
-     * @brief Waits indefinitely for the event to become signaled.
-     */
-    void WaitForSingleEvent();
-
-    /**
-     * @brief Waits for the event to become signaled or until timeout.
-     * @param milliseconds Timeout in milliseconds.
-     * @return true if the event was signaled, false if timeout occurred.
-     */
-    bool WaitForSingleEvent(int milliseconds);
-
-   private:
-    bool m_autoReset;
-    std::mutex m_mtx;
-    std::condition_variable m_cv;
-    bool m_signaled;
-};
-
-/**
- * @class Stopwatch
- * @brief A high-precision timing utility class for measuring both wall clock and CPU time.
- *
- * The Stopwatch class provides functionality to measure elapsed time using two different timing mechanisms:
- * - Wall clock time (real-world time) using std::chrono::steady_clock
- * - CPU time (processor time consumed by the current process) using std::clock
- *
- * The stopwatch automatically starts timing upon construction and can be controlled with Start() and Stop() methods.
- * Time measurements can be retrieved even while the stopwatch is running, providing real-time elapsed time information.
- *
- * @note Wall clock time represents actual elapsed time, while CPU time represents the amount of
- *       processor time consumed by the program. These values may differ significantly in
- *       multi-threaded applications or when the process is suspended.
- */
-class Stopwatch
-{
-   public:
-    /**
-     * @brief Default constructor that initializes the stopwatch and immediately starts timing.
-     */
-    Stopwatch(std::string name = "");
-
-    // prevent copying and assignment
-    DELETE_COPY_AND_ASSIGNMENT(Stopwatch);
-
-    /**
-     * @brief Starts or restarts the timing measurement.
-     *
-     * Records the current wall clock time using std::chrono::steady_clock and the current
-     * CPU time using std::clock() as the starting reference points. Sets the stopwatch
-     * to running state, allowing elapsed time calculations.
-     *
-     * @note If the stopwatch is already running, this method will restart the timing
-     *       from the current moment, discarding any previous timing data.
-     */
-    void Start();
-
-    /**
-     * @brief Stops the timing measurement and records the end times.
-     *
-     * Captures the current wall clock time and CPU time as end points for timing calculations.
-     * Sets the stopwatch to stopped state. After stopping, elapsed time methods will return
-     * the time duration between the last Start() and this Stop() call.
-     *
-     * @note If ElapsedWallMilliseconds() or ElapsedCpuMilliseconds() are called after stopping,
-     *       they will return the elapsed time from the last Start() to Stop() interval.
-     */
-    void Stop();
-
-    /**
-     * @brief Returns the elapsed wall clock time in milliseconds.
-     *
-     * Calculates the elapsed real-world time since the last Start() call. If the stopwatch
-     * is currently running, returns the time elapsed up to the current moment. If stopped,
-     * returns the time elapsed between the last Start() and Stop() calls.
-     *
-     * @return double The elapsed wall clock time in milliseconds with high precision.
-     */
-    double ElapsedWallMilliseconds() const;
-
-    /**
-     * @brief Returns the elapsed CPU time in milliseconds.
-     *
-     * Calculates the amount of processor time consumed by the current process since the
-     * last Start() call. If the stopwatch is currently running, returns the CPU time
-     * consumed up to the current moment. If stopped, returns the CPU time consumed
-     * between the last Start() and Stop() calls.
-     *
-     * @return double The elapsed CPU time in milliseconds.
-     *
-     * @note CPU time represents actual processor time used by the program and may be
-     *       significantly different from wall clock time, especially in multi-threaded
-     *       applications or when the process is waiting for I/O operations.
-     */
-    double ElapsedCpuMilliseconds() const;
-
-    /**
-     * @brief Returns a human-readable summary of the stopwatch.
-     */
-    std::string SummaryText() const;
-
-   private:
-    std::string m_name;
-    std::chrono::steady_clock::time_point m_startWall, m_endWall;
-    std::clock_t m_startCpu = 0, m_endCpu = 0;
-    bool m_running = false;
-};
-
-/**
- * @class CallGraphMonitor
- * @brief Provides performance monitoring capabilities for function call hierarchies.
- *
- * This class tracks function entry/exit times and maintains statistics about call patterns
- * and execution durations. The class follows a singleton pattern and is designed
- * to be thread-safe for basic operations.
- *
- * Key features:
- * - Tracks nested function calls as a call stack
- * - Maintains execution time statistics per unique call path
- * - Provides summary reports sorted by total execution time
- * - Integrates with CallGraphMonitorAgent for automatic scope-based monitoring
- *
- * Usage:
- *   1. use the CALL_GRAPH_MONITOR_INITIALIZE macro to initialize and calibrate the singleton
- *   2. Use CALL_GRAPH_MONITOR_AGENT macro at the beginning of functions to automatically track calls
- *   3. Call SummaryText() to get performance statistics or use the CALL_GRAPH_MONITOR_LOG_STATS macro
- *
- * @note The associated macros are controlled by the CALL_GRAPH_MONITOR_ENABLED preprocessor definition.
- *       When this symbol is not defined (which is the default), the macros expand to empty statements,
- *       ensuring zero runtime overhead.
- *
- * @note Although CallGraphMonitor measures its own overhead and compensates for it in the reported timings,
- *       there may still be cases where extremely fast functions are not measured accurately. Besides that,
- *       compiling your project with CallGraphMonitor enabled can alter the optimizations the compiler can do
- *       and may lead to different inlining decisions or other performance-related changes.
- */
-class CallGraphMonitor
-{
-   public:
-    /**
-     * @brief Default constructor that initializes the call graph monitor.
-     */
-    CallGraphMonitor() noexcept;
-
-    // prevent copying and assignment
-    DELETE_COPY_AND_ASSIGNMENT(CallGraphMonitor);
-
-    /**
-     * @brief Gets the current singleton instance of the call graph monitor.
-     * @return Pointer to the current instance, or nullptr if not set.
-     */
-    static CallGraphMonitor* GetInstance() noexcept;
-
-    /**
-     * @brief Sets the singleton instance of the call graph monitor.
-     * @param instance Pointer to the CallGraphMonitor instance to use as singleton.
-     */
-    static void SetInstance(CallGraphMonitor* instance) noexcept;
-
-    /**
-     * @brief Calibrates the monitoring system by measuring overhead and adjusting timings.
-     */
-    void Calibrate();
-
-    /**
-     * @brief Records the start of a function call and pushes it onto the call stack.
-     * @param functionName Name of the function being entered.
-     */
-    void StartFunction(const std::string& functionName) noexcept;
-
-    /**
-     * @brief Records the end of the current function call and updates statistics.
-     */
-    void StopFunction() noexcept;
-
-    /**
-     * @brief Clears all collected statistics and resets the monitor to initial state.
-     */
-    void Reset();
-
-    /**
-     * @brief Generates a formatted summary report of all collected call statistics.
-     * @return String containing performance statistics sorted by total execution time.
-     */
-    std::string SummaryText();
-
-   private:
-    static CallGraphMonitor* m_instance;
-
-    std::string GetCallStackAsString() const;  // last method on top
-
-    std::mutex m_mtx;
-    uint64_t m_totalCallCount = 0;
-    double m_overheadPerCall = 0;
-
-    struct CallInfo
-    {
-        std::string functionName;
-        std::chrono::steady_clock::time_point startTime;
-        uint64_t totalCallCount;
-        // std::chrono::steady_clock::time_point endTime;
-    };
-
-    std::vector<CallInfo> m_callStack;
-
-    struct CallStackStats
-    {
-        uint64_t callCount = 0;
-        uint64_t totalDuration = 0;
-    };
-
-    std::map<std::string, CallStackStats> m_callStackStats;
-
-    struct CallStackSummaryStats
-    {
-        std::string callStack;
-        uint64_t callCount = 0;
-        uint64_t totalDuration = 0;
-        uint64_t averageDuration = 0;
-    };
-};
-
-class CallGraphMonitorAgent
-{
-   public:
-    /**
-     * @brief Constructor that automatically starts monitoring for the current function scope.
-     * @param file Source file name where the agent is created.
-     * @param func Function name being monitored.
-     */
-    CallGraphMonitorAgent(const char* file, const char* func);
-
-    // prevent copying and assignment
-    DELETE_COPY_AND_ASSIGNMENT(CallGraphMonitorAgent);
-
-    /**
-     * @brief Destructor that automatically stops monitoring when leaving function scope.
-     */
-    ~CallGraphMonitorAgent();
-};
-
-#ifdef CALL_GRAPH_MONITOR_ENABLED
-/**
- * @brief Initializes a CallGraphMonitor instance and sets it as the singleton.
- *
- * Creates a local CallGraphMonitor object and configures it as the global instance
- * for call graph monitoring. Should be called once at application startup.
- */
-#define CALL_GRAPH_MONITOR_INITIALIZE()               \
-    CallGraphMonitor callGraphMonitor;                \
-    CallGraphMonitor::SetInstance(&callGraphMonitor); \
-    callGraphMonitor.Calibrate();
-
-/**
- * @brief Logs the current call graph statistics to the application log.
- *
- * Outputs a formatted summary of all collected performance statistics to the
- * Information log level using the LOGSTR macro.
- */
-#define CALL_GRAPH_MONITOR_LOG_STATS() LOGSTR(Information) << "CallGraphMonitor statistics:\n" << callGraphMonitor.SummaryText()
-
-/**
- * @brief Creates a scope-based monitoring agent for the current function.
- *
- * Instantiates a CallGraphMonitorAgent that automatically tracks function entry/exit
- * times for the current scope. The agent is destroyed when leaving the scope.
- */
-#define CALL_GRAPH_MONITOR_AGENT() CallGraphMonitorAgent __callGraphAgent(__FILE__, FUNC_SIGNATURE);
-#else
-/**
- * @brief Empty macros to be used when monitoring is disabled.
- *
- * When CALL_GRAPH_MONITOR_ENABLED is not defined, these macros expand to nothing,
- * ensuring absolutely no processing overhead.
- */
-#define CALL_GRAPH_MONITOR_INITIALIZE()
-#define CALL_GRAPH_MONITOR_LOG_STATS()
-#define CALL_GRAPH_MONITOR_AGENT()
 #endif
 
 #endif

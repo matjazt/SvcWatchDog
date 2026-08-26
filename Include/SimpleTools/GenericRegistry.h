@@ -128,7 +128,7 @@ class GenericRegistry
         auto it = m_factories.find(enumType);
         if (it == m_factories.end())
         {
-            throw std::runtime_error("No factory registered for type: " + std::to_string(TOINT(enumType)));
+            THROW_STD_RUNTIME_ERROR("No factory registered for type: " + std::to_string(TOINT(enumType)));
         }
 
         return it->second();
