@@ -46,6 +46,38 @@
 
 using namespace std;
 
+namespace
+{
+// Quotes a command line argument, so the child process (MS C runtime rules) parses it back exactly as it was, even if it contains
+// quotes or ends with a backslash.
+string QuoteArgument(const string& arg)
+{
+    string quoted = "\"";
+    size_t backslashes = 0;
+    for (const char ch : arg)
+    {
+        if (ch == '\\')
+        {
+            backslashes++;
+        }
+        else
+        {
+            if (ch == '"')
+            {
+                // escape the preceding backslashes and the quote itself
+                quoted.append(backslashes + 1, '\\');
+            }
+            backslashes = 0;
+        }
+        quoted += ch;
+    }
+    // escape trailing backslashes, so they don't escape the closing quote
+    quoted.append(backslashes, '\\');
+    quoted += '"';
+    return quoted;
+}
+}  // namespace
+
 SvcWatchDog* SvcWatchDog::m_instance = nullptr;
 
 // NOTE: when you increment version, you have to do it here as well as in the resource file (but keep the fourth number at 0, as we're only
@@ -125,14 +157,16 @@ void SvcWatchDog::Configure()
         {
             if (usePath)
             {
-                const char* achPath = getenv("PATH");
+                const char* achPath = EMPTYIFNULL(getenv("PATH"));
                 LOGSTR() << "searching path " << achPath;
                 auto pathDirectories = Split(achPath, ';');
                 bool targetFound = false;
                 for (const string& dir : pathDirectories)
                 {
                     filesystem::path candidate = filesystem::path(dir) / arg;
-                    if (filesystem::is_regular_file(candidate))
+                    // use the non-throwing overload, since inaccessible PATH entries (e.g. empty removable drives) are not unusual
+                    error_code ec;
+                    if (filesystem::is_regular_file(candidate, ec))
                     {
                         // found the file in the path, use it
                         argv[0] = candidate.string();
@@ -152,7 +186,7 @@ void SvcWatchDog::Configure()
             LOGSTR() << "using target executable " << m_targetExecutable;
         }
 
-        m_argv[i] = _strdup(("\"" + argv[i] + "\"").c_str());
+        m_argv[i] = _strdup(QuoteArgument(argv[i]).c_str());
         i++;
     }
     m_argv[i] = nullptr;  // terminate the array of arguments
@@ -396,14 +430,6 @@ void SvcWatchDog::Run()
 
     while (m_isRunning)
     {
-        if (m_shutdownEvent)
-        {
-            // event might be signaled by the previous watchdog-initiated shutdown
-            ResetEvent(m_shutdownEvent);
-        }
-        // also kill time might be set by the previous watchdog-initiated shutdown
-        m_killTime = 0;
-
         LOGSTR(Information) << "starting " << m_targetExecutable;
 
         auto processHandle = _spawnv(_P_NOWAIT, &m_targetExecutable[0], m_argv);
@@ -414,23 +440,28 @@ void SvcWatchDog::Run()
         //
         DWORD exitCode = STILL_ACTIVE;
         BOOL exitCodeValid = FALSE;
+        bool processRunning = true;
         uint64_t now = SteadyTime();
         uint64_t nextPing = now + watchdogTimeout;
 
-        while (processHandle >= 0 && exitCode == STILL_ACTIVE && (m_killTime == 0 || m_killTime > now))
+        while (processHandle >= 0 && processRunning && (m_killTime == 0 || m_killTime > now))
         {
             uint64_t loopStartTime = now;
             DWORD loopDelay = 200;
             WaitForSingleObject(m_loopTriggerEvent, loopDelay);
 
-            exitCode = 0;
-#pragma warning(suppress : 6001)
-            exitCodeValid = GetExitCodeProcess((HANDLE)processHandle, &exitCode);
-
-            if (!exitCodeValid)
+            // NOTE: we can't simply check for STILL_ACTIVE exit code, because the process might actually exit with that code (259)
+            processRunning = WaitForSingleObject((HANDLE)processHandle, 0) == WAIT_TIMEOUT;
+            if (!processRunning)
             {
-                // TODO: should we ignore this error at least temporarily? Is it possible that the process is still running?
-                LOGSTR(Warning) << "GetExitCodeProcess failed, error code = " << GetLastError();
+                exitCode = 0;
+#pragma warning(suppress : 6001)
+                exitCodeValid = GetExitCodeProcess((HANDLE)processHandle, &exitCode);
+
+                if (!exitCodeValid)
+                {
+                    LOGSTR(Warning) << "GetExitCodeProcess failed, error code = " << GetLastError();
+                }
             }
 
             now = SteadyTime();
@@ -464,7 +495,7 @@ void SvcWatchDog::Run()
 
         if (processHandle >= 0)
         {
-            if (exitCode == STILL_ACTIVE)
+            if (processRunning)
             {
                 LOGSTR(Warning) << "forcibly terminating child process";
                 exitCodeValid = FALSE;
@@ -481,6 +512,14 @@ void SvcWatchDog::Run()
 
         if (m_isRunning)
         {
+            // the shutdown event and kill time might be set by the previous watchdog-initiated shutdown, so we reset them here, before
+            // waiting - resetting them at the top of the loop could wipe out a stop request that arrived in the meantime
+            if (m_shutdownEvent)
+            {
+                ResetEvent(m_shutdownEvent);
+            }
+            m_killTime = 0;
+
             const int restartDelay = Cfg.GetNumber(m_section, "restartDelay", 5000);
             LOGSTR() << "waiting " << restartDelay << " ms before restarting";
             WaitForSingleObject(m_loopTriggerEvent, restartDelay);
@@ -527,12 +566,15 @@ bool SvcWatchDog::Install()
     const bool autoStart = Cfg.GetBool(m_section, "autoStart", false);
     LOGSTR(Information) << "autoStart=" << BOOL2STR(autoStart);
 
+    // the path must be quoted, otherwise SCM might run a different executable if the path contains spaces (e.g. C:\Program.exe)
+    const string binaryPath = "\"" + m_exeFile.string() + "\"";
+
     // Create the service
     SC_HANDLE serviceHandle =
         ::CreateService(scmHandle, m_serviceName.c_str(), m_serviceName.c_str(), SERVICE_ALL_ACCESS, SERVICE_WIN32_OWN_PROCESS,
                         autoStart ? SERVICE_AUTO_START : SERVICE_DEMAND_START,  // start condition
-                        SERVICE_ERROR_NORMAL, m_exeFile.string().c_str(), loadOrderGroup.empty() ? nullptr : loadOrderGroup.c_str(),
-                        nullptr, nullptr, nullptr, nullptr);
+                        SERVICE_ERROR_NORMAL, binaryPath.c_str(), loadOrderGroup.empty() ? nullptr : loadOrderGroup.c_str(), nullptr,
+                        nullptr, nullptr, nullptr);
 
     if (!serviceHandle)
     {
@@ -608,12 +650,14 @@ void SvcWatchDog::ServiceMain(DWORD, LPTSTR*)
         return;
     }
 
+    // must be set before Initialize() reports SERVICE_RUNNING, otherwise an early stop request would get overwritten
+    instance->m_isRunning = true;
+
     // Start the initialisation
     if (instance->Initialize())
     {
         // Do the real work.
         // When the Run function returns, the service has stopped.
-        instance->m_isRunning = true;
         instance->m_serviceStatus.dwWin32ExitCode = 0;
         instance->m_serviceStatus.dwCheckPoint = 0;
         instance->m_serviceStatus.dwWaitHint = 0;
