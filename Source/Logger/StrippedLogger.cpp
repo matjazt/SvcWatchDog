@@ -266,6 +266,18 @@ ThreadLocalLoggerStreamState& GetThreadLocalLoggerStreamState() noexcept
     return state;
 }
 
+// The per-thread stream is reused by every log statement, so its error state and formatting must not leak from one statement into the
+// next. Without this, a single failed insertion (such as a string truncated by xsputn) would silence the thread's logs for good, and
+// manipulators like std::hex or std::setprecision would affect all the following logs.
+void ResetStreamState(ostream& stream) noexcept
+{
+    stream.clear();
+    stream.flags(ios_base::skipws | ios_base::dec);
+    stream.precision(6);
+    stream.width(0);
+    stream.fill(' ');
+}
+
 }  // namespace
 
 Logger* Logger::m_instance = nullptr;
@@ -511,6 +523,7 @@ ostream& LoggerStream::Get(LogLevel level) noexcept
     }
 
     m_buffer->Reset();
+    ResetStreamState(*m_stream);
     return *m_stream;
 }
 
@@ -548,6 +561,7 @@ ostream& LoggerStream::GetEx(const char* file, const char* func, LogLevel level)
     }
 
     m_buffer->Reset();
+    ResetStreamState(*m_stream);
     return *m_stream;
 }
 

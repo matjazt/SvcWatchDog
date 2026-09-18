@@ -46,14 +46,17 @@ void SyncEventTest(bool autoReset)
     int threadSignalCounter = 0;
     int threadLoopCounter = 0;
 
-    auto endTime = SteadyTime() + 1000;
+    // endTime is also used to stop the threads, so it has to be atomic
+    atomic<uint64_t> endTime = SteadyTime() + 1000;
     const int numThreads = 10;
+    atomic<int> finishedThreads = 0;
 
-    // now start a couple of threads
+    // now start a couple of threads - they use our local variables, so they have to be joined before we return
+    vector<thread> threads;
     for (int i = 0; i < numThreads; ++i)
     {
-        thread(
-            [&event, i, &endTime, &mtx, &threadSignalCounter, &threadLoopCounter]()
+        threads.emplace_back(
+            [&event, i, &endTime, &mtx, &threadSignalCounter, &threadLoopCounter, &finishedThreads]()
             {
                 while (SteadyTime() < endTime)
                 {
@@ -67,8 +70,8 @@ void SyncEventTest(bool autoReset)
                     threadLoopCounter++;
                 }
                 LOGSTR() << "thread " << i << " finished";
-            })
-            .detach();
+                finishedThreads++;
+            });
     }
 
     if (autoReset)
@@ -86,21 +89,18 @@ void SyncEventTest(bool autoReset)
         LOGSTR() << "Auto reset TestRun completed with " << threadSignalCounter << " received signals and " << threadLoopCounter
                  << " loop iterations";
 
-        // stop all threads
+        // stop all threads - keep signaling until all of them are finished (counting the signals isn't reliable, because some threads
+        // might have finished on their own already)
         endTime = 0;
-        int i = 0;
-        while (i < numThreads)
+        while (finishedThreads < numThreads)
         {
-            if (event.SetEvent())
-            {
-                i++;
-            }
-            else
-            {
-                SLEEP(1);
-            }
+            event.SetEvent();
+            SLEEP(1);
         }
-        SLEEP(100);
+        for (auto& t : threads)
+        {
+            t.join();
+        }
     }
     else
     {
@@ -109,7 +109,10 @@ void SyncEventTest(bool autoReset)
         SLEEP(100);
         // stop all threads
         endTime = 0;
-        SLEEP(100);
+        for (auto& t : threads)
+        {
+            t.join();
+        }
 
         LOGASSERT(threadSignalCounter > 1000);
         LOGASSERT(threadLoopCounter == threadSignalCounter);

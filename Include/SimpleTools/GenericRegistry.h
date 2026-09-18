@@ -73,12 +73,15 @@ class GenericRegistry
     {
         if (autoCreate && !m_instance)
         {
-            std::call_once(m_initFlag,
-                           []()
-                           {
-                               // NOLINTNEXTLINE(cppcoreguidelines-owning-memory,bugprone-unhandled-exception-at-new)
-                               m_instance = new GenericRegistry();
-                           });
+            // NOTE: std::call_once is not suitable here, because the instance has to be created again if it's requested after
+            // Shutdown(). The mutex is a function-local static, so it's safe to use even during static initialization.
+            static std::mutex initMutex;
+            const std::lock_guard<std::mutex> lock(initMutex);
+            if (!m_instance)
+            {
+                // NOLINTNEXTLINE(cppcoreguidelines-owning-memory,bugprone-unhandled-exception-at-new)
+                m_instance = new GenericRegistry();
+            }
         }
         return m_instance;
     }
@@ -209,15 +212,11 @@ class GenericRegistry
     std::unordered_map<EnumType, FactoryPtr> m_factories;
 
     static GenericRegistry* m_instance;  ///< Singleton instance pointer
-    static std::once_flag m_initFlag;    ///< Thread-safe initialization flag
 };
 
 // Static member definitions
 template <typename BaseType, typename EnumType>
 GenericRegistry<BaseType, EnumType>* GenericRegistry<BaseType, EnumType>::m_instance = nullptr;
-
-template <typename BaseType, typename EnumType>
-std::once_flag GenericRegistry<BaseType, EnumType>::m_initFlag;
 
 /**
  * @brief RAII helper class for automatic factory registration
@@ -245,7 +244,7 @@ std::once_flag GenericRegistry<BaseType, EnumType>::m_initFlag;
  * handles this correctly by:
  *
  * 1. Creating the registry singleton on first access
- * 2. Using std::call_once for thread-safe initialization
+ * 2. Using a mutex for thread-safe initialization
  * 3. Registering factories immediately when AutoRegistration instances are created
  *
  * @tparam BaseType The base class type managed by the registry

@@ -88,10 +88,10 @@ void EmailSender::Configure(JsonConfig& cfg, const string& section)
 {
     LOGSTR() << "reading configuration from section: " << section;
 
-    m_smtpServerUrl = Crypto.GetPossiblyEncryptedConfigurationString(Cfg, section, "smtpServerUrl", "");
+    m_smtpServerUrl = Crypto.GetPossiblyEncryptedConfigurationString(cfg, section, "smtpServerUrl", "");
     LOGSTR() << "smtpServerUrl=" << m_smtpServerUrl;
 
-    m_defaultSourceAddress = Crypto.GetPossiblyEncryptedConfigurationString(Cfg, section, "defaultSourceAddress", "");
+    m_defaultSourceAddress = Crypto.GetPossiblyEncryptedConfigurationString(cfg, section, "defaultSourceAddress", "");
     LOGSTR() << "defaultSourceAddress=" << m_defaultSourceAddress;
 
     if (m_smtpServerUrl.empty() || m_defaultSourceAddress.empty())
@@ -106,10 +106,10 @@ void EmailSender::Configure(JsonConfig& cfg, const string& section)
     m_verifySsl = cfg.GetBool(section, "verifySsl", m_verifySsl);
     LOGSTR() << "verifySsl=" << m_verifySsl;
 
-    m_username = Crypto.GetPossiblyEncryptedConfigurationString(Cfg, section, "username", "");
+    m_username = Crypto.GetPossiblyEncryptedConfigurationString(cfg, section, "username", "");
     LOGSTR() << "username=" << m_username;
 
-    m_password = Crypto.GetPossiblyEncryptedConfigurationString(Cfg, section, "password", "");
+    m_password = Crypto.GetPossiblyEncryptedConfigurationString(cfg, section, "password", "");
     LOGSTR() << "password=" << (m_password.empty() ? "<none>" : "<non-empty>");
 
     m_timeout = cfg.GetNumber(section, "timeout", m_timeout);

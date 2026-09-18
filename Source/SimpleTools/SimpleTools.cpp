@@ -66,6 +66,10 @@ string LoadTextFile(const filesystem::path& filePath)
     content.resize((size_t)fileSize);
     file.read(&content[0], fileSize);
 
+    // In text mode each CRLF is read as a single LF, so fewer than fileSize characters might have been read. Drop the unused
+    // (zero-filled) tail of the string.
+    content.resize((size_t)file.gcount());
+
     return content;
 }
 
@@ -209,16 +213,21 @@ string JoinStrings(const vector<string>& words, const string& delimiter)
     {
         totalLength += word.length();
     }
-    totalLength += delimiter.length() * (words.size() - 1);
+    if (!words.empty())
+    {
+        totalLength += delimiter.length() * (words.size() - 1);
+    }
     string result;
     result.reserve(totalLength);
 
+    bool firstWord = true;
     for (const string& word : words)
     {
-        if (!result.empty() && !delimiter.empty())
+        if (!firstWord)
         {
             result += delimiter;  // Add delimiter before the next word
         }
+        firstWord = false;
         result += word;
     }
 
@@ -244,9 +253,9 @@ string TrimEx(const string& str, const string& leftTrimChars, const string& righ
         return "";  // All characters are trimmed
     }
     const size_t end = str.find_last_not_of(rightTrimChars);
-    if (end == string::npos)
+    if (end == string::npos || end < start)
     {
-        return str.substr(start);  // No right trim
+        return "";  // All characters are trimmed (from the right, or by the left and the right trim together)
     }
     return str.substr(start, end - start + 1);
 }
