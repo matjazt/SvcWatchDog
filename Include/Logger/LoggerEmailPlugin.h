@@ -60,7 +60,7 @@ class LoggerEmailPlugin : public ILoggerPlugin
     std::unique_ptr<std::queue<std::string>> m_queue;
     std::uint64_t m_queueTimestamp;
 
-    std::mutex m_cs;  // TODO: a ga rabim? Uporabljam?
+    std::mutex m_cs;  // protects m_queue and m_queueTimestamp
 
     void SendEmail(std::unique_ptr<std::queue<std::string>> emailQueue, bool stillRunning);
 };

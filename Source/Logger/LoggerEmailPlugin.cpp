@@ -53,7 +53,8 @@ LoggerEmailPlugin::LoggerEmailPlugin(JsonConfig& cfg, const string& section)
     m_emailSection = cfg.GetString(section, "emailSection", "");
     m_maxDelay = cfg.GetNumber(section, "maxDelay", 300);
     m_maxLogs = cfg.GetNumber(section, "maxLogs", 1000);
-    m_timeoutOnShutdown = cfg.GetNumber(section, "timeoutOnShutdown", 3000);
+    // "emailTimeoutOnShutdown" is the documented name, "timeoutOnShutdown" is kept for backward compatibility
+    m_timeoutOnShutdown = cfg.GetNumber(section, "emailTimeoutOnShutdown", cfg.GetNumber(section, "timeoutOnShutdown", 3000));
 
     if (m_emailSection.empty() || m_recipients.empty() || m_minLogLevel >= MaskAllLogs)
     {
@@ -89,6 +90,9 @@ void LoggerEmailPlugin::Log(LogLevel level, const string& message)
     // we deliberately ignore the logs from EmailSender, because we don't want them to start an email sending loop
     if (m_minLogLevel <= level && message.find("EmailSender") == string::npos)
     {
+        // Flush() swaps the queue from the logger thread, so we have to lock it here as well
+        const lock_guard<mutex> lock(m_cs);
+
         if (m_queue->empty())
         {
             m_queueTimestamp = SteadyTime();

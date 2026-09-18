@@ -68,7 +68,7 @@ enum LogLevel
 /**
  * Logger plugin interface.
  *
- * Plugins must be registered before any logging threads start.
+ * Plugins can be registered at any time, even after Start().
  * The Log() callback must be fast and non-blocking; use internal buffering/queueing if I/O is required.
  * Never call Logger methods from within plugin callbacks to avoid deadlock.
  */
@@ -80,7 +80,7 @@ class ILoggerPlugin
     // Called from any thread; must be fast and non-blocking.
     virtual void Log(LogLevel level, const std::string& message) = 0;
 
-    // Returns the minimum log level this plugin wants to receive.
+    // Returns the minimum log level this plugin wants to receive; it must not change after the plugin is registered.
     virtual LogLevel MinLogLevel() = 0;
 
     // Called periodically and during shutdown; may block briefly.
@@ -92,7 +92,7 @@ class ILoggerPlugin
  *
  * Typical usage:
  *   1. Configure() - set log levels and file paths
- *   2. RegisterPlugin() - add any plugins (before Start)
+ *   2. RegisterPlugin() - add any plugins (before or after Start)
  *   3. Start() - begin logging thread
  *   4. [application runs, calls Log/LOGSTR/etc]
  *   5. Shutdown() - stop logging thread and flush
@@ -112,7 +112,7 @@ class Logger
     void SetFileNamePostfix(const std::string& postfix) noexcept;
     void Configure(JsonConfig& cfg, const std::string& section = "log");
 
-    // Register plugins before Start() and before spawning additional threads.
+    // Plugins can be registered at any time, even after Start(), so the plugin configuration can be logged.
     void RegisterPlugin(std::unique_ptr<ILoggerPlugin> plugin);
     LogLevel GetMinPluginLevel();
 
@@ -138,7 +138,8 @@ class Logger
     size_t m_maxOldFiles;
     bool m_logThreadId;
 
-    std::vector<std::unique_ptr<ILoggerPlugin>> m_plugins;
+    std::vector<std::unique_ptr<ILoggerPlugin>> m_plugins;  // protected by m_cs
+    std::atomic<LogLevel> m_minPluginLevel;                 // lowest MinLogLevel() of all plugins, so Log() can check it without locking
     std::atomic_bool m_mute;
     std::unique_ptr<std::queue<std::string>> m_fileQueue;
     uint64_t m_emailTimestamp;

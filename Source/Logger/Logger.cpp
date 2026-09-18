@@ -48,6 +48,7 @@ Logger::Logger() noexcept
       m_maxWriteDelay(0),
       m_maxOldFiles(0),
       m_logThreadId(false),
+      m_minPluginLevel(MaskAllLogs),
       m_mute(false),
       m_fileQueue(std::make_unique<queue<string>>()),
       m_emailTimestamp(0),
@@ -110,13 +111,19 @@ void Logger::Configure(JsonConfig& cfg, const string& section)
     m_logThreadId = cfg.GetBool(section, "logThreadId", false);
 }
 
-void Logger::RegisterPlugin(unique_ptr<ILoggerPlugin> plugin) { m_plugins.emplace_back(std::move(plugin)); }
-
-LogLevel Logger::GetMinPluginLevel()
+void Logger::RegisterPlugin(unique_ptr<ILoggerPlugin> plugin)
 {
-    auto it = ranges::min_element(m_plugins, {}, &ILoggerPlugin::MinLogLevel);
-    return (it != m_plugins.end()) ? (*it)->MinLogLevel() : MaskAllLogs;
+    // the logger thread (and other threads) might already be using the plugins
+    const lock_guard<mutex> lock(m_cs);
+
+    if (plugin->MinLogLevel() < m_minPluginLevel)
+    {
+        m_minPluginLevel = plugin->MinLogLevel();
+    }
+    m_plugins.emplace_back(std::move(plugin));
 }
+
+LogLevel Logger::GetMinPluginLevel() { return m_minPluginLevel; }
 
 void Logger::Start()
 {
@@ -315,8 +322,18 @@ void Logger::Flush(bool force)
         // For the time being, we're just catching the exception and hope it was temporary.
     }
 
-    // flush plugins
-    for (auto& plugin : m_plugins)
+    // flush plugins - we use a copy of the plugin list, because plugins can be registered at any time, and we don't want to hold the lock
+    // while flushing (the plugins are never removed, so the pointers remain valid)
+    vector<ILoggerPlugin*> plugins;
+    {
+        const lock_guard<mutex> lock(m_cs);
+        for (const auto& plugin : m_plugins)
+        {
+            plugins.push_back(plugin.get());
+        }
+    }
+
+    for (auto* plugin : plugins)
     {
         try
         {
