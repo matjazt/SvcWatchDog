@@ -41,10 +41,10 @@ Preparation steps:
 - Create a configuration file named *MyService.SvcWatchDog.json* in the same directory as the executable. See the **Configuration file** section below.  
 
 Installation steps (**Admin credentials required**):
-- Install the service using the command: `MyService.SvcWatchDog.exe -install`. Once the service is installed, the **SvcWatchDog** executable and JSON configuration files must remain in the same folder where they were located during installation. Moving them elsewhere may disrupt functionality.
+- Install the service using the command: `MyService.SvcWatchDog.exe -i`. Once the service is installed, the **SvcWatchDog** executable and JSON configuration files must remain in the same folder where they were located during installation. Moving them elsewhere may disrupt functionality.
 - Start the service using the command: `net start MyService.SvcWatchDog` or by using the Windows Services management console (services.msc).  
 - To stop the service, use the command: `net stop MyService.SvcWatchDog` or the Windows Services management console.  
-- To uninstall the service, use the command: `MyService.SvcWatchDog.exe -uninstall`.  
+- To uninstall the service, use the command: `MyService.SvcWatchDog.exe -u`.  
 
 ## Configuration file
 
@@ -164,7 +164,7 @@ excessive email volume. Unless near-instant alerts are needed, a value around 30
 used by default.
 - **maxLogs**: - Defines the maximum number of log entries to buffer before triggering an email dispatch. An email is sent as
 soon as either this limit is reached or the **maxDelay** threshold is exceeded—whichever comes first. Default value is 1000.
-- **emailTimeoutOnShutdown**: Specifies the SMTP timeout (in seconds) to be used during application shutdown. Since the shutdown
+- **emailTimeoutOnShutdown**: Specifies the SMTP timeout (in milliseconds) to be used during application shutdown. Since the shutdown
 process is time-sensitive, this value should be shorter than the standard timeout to avoid delays.
 
 
