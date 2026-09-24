@@ -5,7 +5,9 @@
 #include <memory>
 #include <unordered_map>
 #include <algorithm>
+#ifndef STRIPPED_BUILD
 #include <mutex>
+#endif
 
 /**
  * @file GenericRegistry.h
@@ -73,10 +75,13 @@ class GenericRegistry
     {
         if (autoCreate && !m_instance)
         {
-            // NOTE: std::call_once is not suitable here, because the instance has to be created again if it's requested after
-            // Shutdown(). The mutex is a function-local static, so it's safe to use even during static initialization.
+// NOTE: std::call_once is not suitable here, because the instance has to be created again if it's requested after
+// Shutdown(). The mutex is a function-local static, so it's safe to use even during static initialization.
+// NOTE: we assume that stripped builds are single-threaded, so the mutex is not needed in that case
+#ifndef STRIPPED_BUILD
             static std::mutex initMutex;
             const std::lock_guard<std::mutex> lock(initMutex);
+#endif
             if (!m_instance)
             {
                 // NOLINTNEXTLINE(cppcoreguidelines-owning-memory,bugprone-unhandled-exception-at-new)

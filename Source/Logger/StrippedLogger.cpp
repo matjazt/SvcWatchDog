@@ -325,7 +325,9 @@ void Logger::Msg(LogLevel level, const char* pszFmt, ...)
         return;
     }
 
-    char buffer[kPrintfBufferSize + 1] = "";
+    // Static rather than on the stack, for the same reason as the composed buffer in LogRaw().
+    static char buffer[kPrintfBufferSize + 1];
+    buffer[0] = '\0';
 
     va_list args;
     va_start(args, pszFmt);
@@ -378,7 +380,9 @@ void Logger::LogRaw(LogLevel level, const char* message, size_t messageLength, b
         --messageLength;
     }
 
-    char composed[kComposedLogBufferSize] = {};
+    // Static rather than on the stack: it is too big for small embedded stacks (the AURIX CPU0 user stack is only 2 KB).
+    // A single shared buffer is safe because stripped builds are single-threaded and LogRaw() never re-enters itself.
+    static char composed[kComposedLogBufferSize];
     size_t composedLength = 0;
 
     bool fullyComposed = true;
