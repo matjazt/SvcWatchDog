@@ -36,7 +36,7 @@ You can download the precompiled utility (x64) from the **Releases** section of 
 ## How to use
 
 Preparation steps:
-- Build **SvcWatchDog**.exe from source or download binary version (see the **Download** section). 
+- Build **SvcWatchDog**.exe from source (see the **Building from source** section) or download binary version (see the **Download** section). 
 - Rename it to your desired service name (e.g., *MyService.SvcWatchDog.exe*)  
 - Create a configuration file named *MyService.SvcWatchDog.json* in the same directory as the executable. See the **Configuration file** section below.  
 
@@ -246,6 +246,29 @@ That said, keep in mind that this encryption approach offers little protection i
 While integrating **Windows Credential Manager** could enhance security in this area, support for it is not currently
 planned for **SvcWatchDog** in the near future.
 
+
+## Building from source
+
+**SvcWatchDog** is built with CMake and the Microsoft C++ compiler. The 3rd party libraries (nlohmann/json, libcurl and Botan) are downloaded and compiled by vcpkg. The provided configuration builds the 64-bit version only.
+
+Prerequisites:
+
+- Visual Studio with the *Desktop development with C++* workload. The build was tested with Visual Studio 2026.
+- CMake 3.24 or newer. It has to be recent enough to know your Visual Studio version: Visual Studio 2026 requires CMake 4.2 or newer.
+- vcpkg (<https://github.com/microsoft/vcpkg>), with the `VCPKG_ROOT` environment variable set to the folder where it is installed.
+
+Run the following commands in the root folder of the repository:
+
+```bat
+cmake --preset x64
+cmake --build --preset release
+```
+
+The first command takes several minutes when it is run for the first time, because vcpkg has to compile the libraries. The executable is created in the `build\Release` folder, together with a copy of `SvcWatchDog.json`. Use the `debug` preset instead of `release` to get a debug build in `build\Debug`.
+
+The repository also contains a configuration for Visual Studio Code with the *CMake Tools* and *C/C++* extensions: open the folder, select the `x64` configure preset and build.
+
+The script `Scripts\pack.bat` rebuilds the release version and assembles the distribution package in the `dist` folder. It has to be started from the `Scripts` folder.
 
 ## 3rd party libraries and code  
 

@@ -16,3 +16,6 @@
 /vcpkg_installed
 /SvcWatchDog.private.json
 /dist
+/build
+/temp
+

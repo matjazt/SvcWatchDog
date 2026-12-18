@@ -1,0 +1,28 @@
+{
+    "version": 3,
+    "configurePresets": [
+        {
+            "name": "x64",
+            "displayName": "x64 (latest Visual Studio, vcpkg)",
+            "binaryDir": "${sourceDir}/build",
+            "architecture": "x64",
+            "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+            "cacheVariables": {
+                "VCPKG_TARGET_TRIPLET": "x64-windows-static",
+                "CMAKE_CONFIGURATION_TYPES": "Debug;Release"
+            }
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "debug",
+            "configurePreset": "x64",
+            "configuration": "Debug"
+        },
+        {
+            "name": "release",
+            "configurePreset": "x64",
+            "configuration": "Release"
+        }
+    ]
+}
