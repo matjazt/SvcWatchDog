@@ -196,6 +196,24 @@ void SvcWatchDog::Configure()
     // optional REST call, which asks the child process to shut down
     const bool shutdownRest = m_shutdownRest.Configure(Cfg, m_section + ".shutdownRest");
     LOGSTR() << "shutdownRest=" << BOOL2STR(shutdownRest);
+
+    // optional exit codes, which tell that the child process stopped intentionally (for example to get updated)
+    const json* exitCodes = Cfg.GetJson(m_section + ".intentionalExitCodes");
+    if (exitCodes)
+    {
+        for (const json& item : *exitCodes)
+        {
+            // negative codes are supported too, because exit(-1) is the same as exit code 4294967295
+            const int64_t code = item.is_number_integer() ? item.get<int64_t>() : INT64_MAX;
+            if (code < INT32_MIN || code > UINT32_MAX)
+            {
+                LOGSTR(Error) << "ignoring invalid exit code in intentionalExitCodes: " << item.dump();
+                continue;
+            }
+            LOGSTR() << "intentional exit code: " << (DWORD)code;
+            m_intentionalExitCodes.insert((DWORD)code);
+        }
+    }
 }
 
 // Default command line argument parsing
@@ -455,6 +473,7 @@ void SvcWatchDog::Run()
         DWORD exitCode = STILL_ACTIVE;
         BOOL exitCodeValid = FALSE;
         bool processRunning = true;
+        bool intentionalExit = false;
         uint64_t now = SteadyTime();
         uint64_t nextPing = now + watchdogTimeout;
 
@@ -476,11 +495,13 @@ void SvcWatchDog::Run()
                 {
                     LOGSTR(Warning) << "GetExitCodeProcess failed, error code = " << GetLastError();
                 }
+                intentionalExit = exitCodeValid && m_intentionalExitCodes.contains(exitCode);
             }
 
             now = SteadyTime();
 
-            if (m_watchdogSocket != INVALID_SOCKET && m_killTime == 0)
+            // a process which stopped intentionally is not expected to send pings anymore
+            if (m_watchdogSocket != INVALID_SOCKET && m_killTime == 0 && !intentionalExit)
             {
                 while (ReceiveUdpPing())
                 {
@@ -529,8 +550,9 @@ void SvcWatchDog::Run()
             CloseHandle((HANDLE)processHandle);
         }
 
-        LOGSTR(m_isRunning ? Warning : Information)
-            << m_targetExecutable << " died, exit code " << (exitCodeValid ? to_string(exitCode) : "unknown");
+        LOGSTR(m_isRunning && !intentionalExit ? Warning : Information)
+            << m_targetExecutable << (intentionalExit ? " stopped intentionally" : " died") << ", exit code "
+            << (exitCodeValid ? to_string(exitCode) : "unknown");
 
         if (shutdownRestThread.joinable())
         {

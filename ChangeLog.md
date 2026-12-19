@@ -3,6 +3,7 @@
 ## [v1.3.0](https://github.com/matjazt/SvcWatchDog/releases/tag/v1.3.0) (2026-12-19)
 
 * support shutdown of the application via its REST API (optional **shutdownRest** section)
+* support exit codes which mean that the application stopped intentionally, so its restart is logged without warnings (optional **intentionalExitCodes** parameter)
 * fix rare cases when a stop request got lost during the start or restart of the application
 * fix detection of applications which terminate with exit code 259
 * fix a crash at startup when PATH contains inaccessible folders (**usePath**)

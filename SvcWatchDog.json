@@ -42,6 +42,7 @@
     "restartDelay": 2000,
     "shutdownTime": 3000,
     "watchdogTimeout": 7000,
+    "OPTIONAL intentionalExitCodes": [ 3, 4 ],
     "DISABLED shutdownRest": {
       "method": "POST",
       "url": "http://127.0.0.1:8085/shutdown",

@@ -41,6 +41,7 @@
 #include <SimpleTools/SimpleTools.h>
 #include <Rest/RestClient.h>
 #include <mutex>
+#include <set>
 #include <thread>
 
 using namespace std;
@@ -105,6 +106,8 @@ class SvcWatchDog
     // keep the strings intact even after the call, because _spawnv doesn't copy them
     char* m_argv[SVCWATCHDOG_MAX_ARGV + 1];
     string m_targetExecutable;
+
+    set<DWORD> m_intentionalExitCodes;  // a restart after one of these exit codes is not a reason for warnings
 
     uint64_t m_killTime;  // uptime, pri katerem je treba ubiti proces
 

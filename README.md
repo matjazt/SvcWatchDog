@@ -22,6 +22,7 @@ a straightforward **PowerShell** script showcasing the same integration.
 
 - Windows service integration  
 - Auto-restart applications  
+- Intentional restarts of the application (updates, for example) recognized by its exit code (optional)  
 - Support for graceful shutdown  
 - Shutdown via REST API, for applications which offer it (optional)  
 - Run virtually any application as a Windows service  
@@ -72,7 +73,7 @@ remove the prefix and accompanying space.
         "minLogLevel": 2,
         "recipients": [ "janet@example.com", "brad@example.com" ],
         "OPTIONAL subject": "dammit Janet",
-        "emailSection": "smtp.email-gmx",
+        "emailSection": "smtp.gmx",
         "maxDelay": 10,
         "maxLogs": 2000,
         "emailTimeoutOnShutdown": 2000
@@ -81,7 +82,7 @@ remove the prefix and accompanying space.
         "minLogLevel": 2,
         "recipients": [ "riff.raff@example.com" ],
         "subject": "time warp news",
-        "emailSection": "smtp.email-gmail",
+        "emailSection": "smtp.gmail",
         "maxDelay": 10,
         "maxLogs": 2000,
         "emailTimeoutOnShutdown": 2000
@@ -102,6 +103,7 @@ remove the prefix and accompanying space.
     "restartDelay": 2000,
     "shutdownTime": 3000,
     "watchdogTimeout": 7000,
+    "OPTIONAL intentionalExitCodes": [ 3, 4 ],
     "DISABLED shutdownRest": {
       "method": "POST",
       "url": "http://127.0.0.1:8085/shutdown",
@@ -113,7 +115,7 @@ remove the prefix and accompanying space.
     }
   },
   "smtp": {
-    "email-gmail": {
+    "gmail": {
       "smtpServerUrl": "smtps://smtp.gmail.com:465",
       "sslFlag": 3,
       "defaultSourceAddress": "riff.raff at gmail.com",
@@ -121,7 +123,7 @@ remove the prefix and accompanying space.
       "password": "riff raff's application passkey",
       "timeout": 10000
     },
-    "email-gmx": {
+    "gmx": {
       "smtpServerUrl": "smtps://mail.gmx.com:465",
       "sslFlag": 3,
       "defaultSourceAddress": "riff raff at gmx.com",
@@ -130,8 +132,8 @@ remove the prefix and accompanying space.
       "timeout": 10000
     }
   },
-  "OPTIONAL cryptoTools": {
-    "passwordFile": "C:\\Windows\\CryptoToolsPassword.txt"
+  "cryptoTools": {
+    "OPTIONAL passwordFile": "C:\\Windows\\CryptoToolsPassword.txt"
   }
 }
 ```
@@ -167,7 +169,7 @@ is terminated. Therefore, messages generated during shutdown may not always be d
 - **minLogLevel**: Minimum log level to be sent by email.
 - **recipients**: A list of recipient email addresses.
 - **subject**: Optional email subject line. If omitted, a default will be generated in the format **service-name@machine-name**, which is typically sufficient for most use cases.
-- **emailSection**: Defines the path to the relevant SMTP configuration. Use dot notation to traverse nested JSON levels (e.g., smtp.email-gmail). A single SMTP section can be shared across multiple **LoggerEmailPlugin** configurations
+- **emailSection**: Defines the path to the relevant SMTP configuration. Use dot notation to traverse nested JSON levels (e.g., smtp.gmail). A single SMTP section can be shared across multiple **LoggerEmailPlugin** configurations
 - **maxDelay**: Specifies the maximum buffering time, in seconds, before logs are sent via email.
 Some level of buffering is always applied to avoid generating a separate email for each log entry, which could lead to
 excessive email volume. Unless near-instant alerts are needed, a value around 300 seconds (5 minutes) is recommended and
@@ -191,6 +193,7 @@ process is time-sensitive, this value should be shorter than the standard timeou
 If you do enable it, it is **recommended to use a relatively large timeout value**. Otherwise, occasional system overloads, which are common in virtualized environments, may cause your application to be restarted due to delayed pings.  
 The default configuration file includes a short watchdogTimeout just to make testing quicker.  
 Additionally, the watchdogTimeout should be set to **at least twice the interval** at which your application sends pings.
+- **intentionalExitCodes**: Optional list of exit codes which tell that the application stopped intentionally, for example `[ 3, 4 ]`. The application is restarted as usual, but the restart is logged as information and not as a warning. See the **Intentional restart** section below. The default is an empty list, which means that every unexpected termination is logged as a warning.
 - **shutdownRest**: Optional section, which makes **SvcWatchDog** call the REST API of the application when the application has to stop. See below.
 
 ### **shutdownRest** section parameters:
@@ -249,6 +252,19 @@ Some applications cannot monitor the shutdown event, but they can be stopped via
 ```
 
 You can try the feature with **TestService.ps1**: append the arguments `"-RestPort", "8085", "-RestApiKey", "test service API key"` to **args** and enable the **shutdownRest** section in the default configuration file. Started this way, the script ignores the shutdown event and stops when it receives the REST request.
+
+### Intentional restart
+Some applications occasionally stop on purpose and expect to be started again, typically to complete an update. They usually announce it with a dedicated exit code: **Syncthing**, for example, uses 3 for restarting and 4 for upgrading. By default **SvcWatchDog** logs each such event as a warning, which also triggers an e-mail if you configured it as recommended above. To avoid that, list the exit codes in the **intentionalExitCodes** parameter:
+
+```json
+"intentionalExitCodes": [ 3, 4 ]
+```
+
+Please note:
+- Only the log is affected. The application is started again after **restartDelay** in any case.
+- Use only exit codes which the application doesn't use for errors. Avoid exit code 1 in particular, because it usually means an error and it is also reported when the application is killed with **Task Manager**.
+- Problems which are not a part of the intentional restart are still logged as warnings. If the UDP watchdog is enabled, the application has to keep sending pings until it exits. If the application can't be started again (because the update is still replacing its executable, for example), a warning is logged and the start is repeated after **restartDelay**, so make the delay long enough.
+- Exit codes are decimal numbers, just like in the log. Negative values can be used as well: -1 is the same as 4294967295.
 
 ### UDP watchdog
 To enable **UDP ping monitoring**, your application must send periodic UDP packets to the **SvcWatchDog** process. **SvcWatchDog** listens for these packets, and if none are received within the specified timeout (configured via **watchdogTimeout**), it automatically restarts the application.
