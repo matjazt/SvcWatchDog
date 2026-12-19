@@ -43,6 +43,7 @@
 #include <process.h>
 #include <direct.h>
 #include <iostream>
+#include <algorithm>
 
 using namespace std;
 
@@ -82,7 +83,7 @@ SvcWatchDog* SvcWatchDog::m_instance = nullptr;
 
 // NOTE: when you increment version, you have to do it here as well as in the resource file (but keep the fourth number at 0, as we're only
 // using three of them - major.minor.patch)
-#define SVCWATCHDOG_VERSION "1.2.0"
+#define SVCWATCHDOG_VERSION "1.3.0"
 
 SvcWatchDog::SvcWatchDog() noexcept : m_section("svcWatchDog")
 {
@@ -99,6 +100,7 @@ SvcWatchDog::SvcWatchDog() noexcept : m_section("svcWatchDog")
     m_watchdogPort = 0;
     m_serviceStatusHandle = nullptr;
     m_shutdownEvent = nullptr;
+    m_childRunning = false;
 
     // figure out paths and file names
     char tmp[1000] = "";
@@ -190,6 +192,10 @@ void SvcWatchDog::Configure()
         i++;
     }
     m_argv[i] = nullptr;  // terminate the array of arguments
+
+    // optional REST call, which asks the child process to shut down
+    const bool shutdownRest = m_shutdownRest.Configure(Cfg, m_section + ".shutdownRest");
+    LOGSTR() << "shutdownRest=" << BOOL2STR(shutdownRest);
 }
 
 // Default command line argument parsing
@@ -274,6 +280,10 @@ void SvcWatchDog::CdToWorkingDir()
 SvcWatchDog::~SvcWatchDog()
 {
     LOGSTR() << "shutting down";
+    if (m_shutdownRestThread.joinable())
+    {
+        m_shutdownRestThread.join();
+    }
     for (int i = 0; i < SVCWATCHDOG_MAX_ARGV && m_argv[i]; i++)
     {
         free(m_argv[i]);
@@ -433,6 +443,10 @@ void SvcWatchDog::Run()
         LOGSTR(Information) << "starting " << m_targetExecutable;
 
         auto processHandle = _spawnv(_P_NOWAIT, &m_targetExecutable[0], m_argv);
+        {
+            const lock_guard<mutex> lock(m_shutdownRestCs);
+            m_childRunning = processHandle >= 0;
+        }
 
         WaitForSingleObject(m_loopTriggerEvent, 250);
 
@@ -493,6 +507,14 @@ void SvcWatchDog::Run()
             }
         }
 
+        // the child process is finished or about to be terminated, so the shutdown REST call makes no sense from now on
+        thread shutdownRestThread;
+        {
+            const lock_guard<mutex> lock(m_shutdownRestCs);
+            m_childRunning = false;
+            shutdownRestThread = std::move(m_shutdownRestThread);
+        }
+
         if (processHandle >= 0)
         {
             if (processRunning)
@@ -509,6 +531,12 @@ void SvcWatchDog::Run()
 
         LOGSTR(m_isRunning ? Warning : Information)
             << m_targetExecutable << " died, exit code " << (exitCodeValid ? to_string(exitCode) : "unknown");
+
+        if (shutdownRestThread.joinable())
+        {
+            // the shutdown REST call was made, so let it finish - it can't take long, because its timeout is limited to shutdownTime
+            shutdownRestThread.join();
+        }
 
         if (m_isRunning)
         {
@@ -753,6 +781,34 @@ void SvcWatchDog::InitiateProcessShutdown()
     }
 
     m_killTime = SteadyTime() + shutdownTime;
+
+    // If configured, ask the child process to shut down via its REST API as well. The call is made only once per child process and in a
+    // separate thread, so it can't block the caller (the service control handler or the monitoring loop).
+    const lock_guard<mutex> lock(m_shutdownRestCs);
+    if (m_shutdownRest.IsConfigured() && m_childRunning && !m_shutdownRestThread.joinable())
+    {
+        // the process gets killed after shutdownTime, so there's no point in waiting for the response any longer than that
+        const int maxTimeout = (int)clamp<uint64_t>(shutdownTime, 1, INT_MAX);
+        try
+        {
+            m_shutdownRestThread = thread(
+                [this, maxTimeout]
+                {
+                    try
+                    {
+                        m_shutdownRest.Call(maxTimeout, true);
+                    }
+                    catch (const exception& e)
+                    {
+                        LOGSTR(Error) << "shutdown REST call failed: " << e.what();
+                    }
+                });
+        }
+        catch (const exception& e)
+        {
+            LOGSTR(Error) << "unable to start the shutdown REST call: " << e.what();
+        }
+    }
 }
 
 void SvcWatchDog::OnStop()

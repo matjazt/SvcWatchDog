@@ -41,7 +41,16 @@
     "autoStart": true,
     "restartDelay": 2000,
     "shutdownTime": 3000,
-    "watchdogTimeout": 7000
+    "watchdogTimeout": 7000,
+    "DISABLED shutdownRest": {
+      "method": "POST",
+      "url": "http://127.0.0.1:8085/shutdown",
+      "headers": [ "X-API-Key: ${REST_SECRET_1}" ],
+      "OPTIONAL payloadFile": "TestService\\shutdownPayload.json",
+      "secret1": "test service API key",
+      "timeout": 5000,
+      "verifySsl": true
+    }
   },
   "smtp": {
     "gmail": {

@@ -39,7 +39,9 @@
 
 #include <windows.h>
 #include <SimpleTools/SimpleTools.h>
+#include <Rest/RestClient.h>
 #include <mutex>
+#include <thread>
 
 using namespace std;
 
@@ -114,6 +116,12 @@ class SvcWatchDog
 
     std::atomic<bool> m_isRunning;
     HANDLE m_loopTriggerEvent;
+
+    // optional REST call, which asks the child process to shut down (in addition to the shutdown event)
+    RestClient m_shutdownRest;
+    std::mutex m_shutdownRestCs;       // protects the two members below
+    std::thread m_shutdownRestThread;  // joinable if the REST call was made for the current child process
+    bool m_childRunning;
 
     // static data
     static SvcWatchDog* m_instance;

@@ -31,6 +31,7 @@ add_executable(SvcWatchDog
     Source/JsonConfig/JsonProtector.cpp
     Source/Logger/Logger.cpp
     Source/Logger/LoggerEmailPlugin.cpp
+    Source/Rest/RestClient.cpp
     Source/SimpleTools/SimpleCrypto.cpp
     Source/SimpleTools/SimpleTools.cpp
     Source/SimpleTools/SyncEvent.cpp

@@ -23,6 +23,7 @@ a straightforward **PowerShell** script showcasing the same integration.
 - Windows service integration  
 - Auto-restart applications  
 - Support for graceful shutdown  
+- Shutdown via REST API, for applications which offer it (optional)  
 - Run virtually any application as a Windows service  
 - UDP watchdog (health checks)
 - Detailed logging
@@ -100,7 +101,16 @@ remove the prefix and accompanying space.
     "autoStart": true,
     "restartDelay": 2000,
     "shutdownTime": 3000,
-    "watchdogTimeout": 7000
+    "watchdogTimeout": 7000,
+    "DISABLED shutdownRest": {
+      "method": "POST",
+      "url": "http://127.0.0.1:8085/shutdown",
+      "headers": [ "X-API-Key: ${REST_SECRET_1}" ],
+      "OPTIONAL payloadFile": "TestService\\shutdownPayload.json",
+      "secret1": "test service API key",
+      "timeout": 5000,
+      "verifySsl": true
+    }
   },
   "smtp": {
     "email-gmail": {
@@ -181,6 +191,23 @@ process is time-sensitive, this value should be shorter than the standard timeou
 If you do enable it, it is **recommended to use a relatively large timeout value**. Otherwise, occasional system overloads, which are common in virtualized environments, may cause your application to be restarted due to delayed pings.  
 The default configuration file includes a short watchdogTimeout just to make testing quicker.  
 Additionally, the watchdogTimeout should be set to **at least twice the interval** at which your application sends pings.
+- **shutdownRest**: Optional section, which makes **SvcWatchDog** call the REST API of the application when the application has to stop. See below.
+
+### **shutdownRest** section parameters:
+
+This optional subsection of the **svcWatchDog** section is intended for applications which can be stopped via their REST API (**Syncthing**, for example). When such an application has to stop, **SvcWatchDog** signals the shutdown event as usual and additionally sends the configured HTTP(S) request. If the section is omitted, no request is sent.
+
+- **url**: The address to call, for example `http://127.0.0.1:8384/rest/system/shutdown`. Only **http** and **https** are supported. It is recommended to use 127.0.0.1 instead of *localhost*.
+- **method**: HTTP method (POST, PUT, GET, PATCH, DELETE...). Default is POST.
+- **headers**: Optional list of HTTP headers, each of them in the form `Name: value`.
+- **payloadFile**: Optional path to the text file which contains the body of the request, be it absolute or relative to the **workDir**. The file is read when **SvcWatchDog** starts. Line endings are sent as LF and the UTF-8 byte order mark (if present) is not sent. If you use it, you most likely have to add the matching header as well (for example `Content-Type: application/json`), because **Curl** declares the body as `application/x-www-form-urlencoded` otherwise.
+- **secret1**, **secret2**, **secret3**: Optional secrets (API keys, passwords...). For security reasons, it’s recommended to provide them in encrypted form — refer to the encryption notes below for details. The secrets are referenced by placeholders `${REST_SECRET_1}`, `${REST_SECRET_2}` and `${REST_SECRET_3}`, which can be used in **url**, in **headers** and in the payload file. The placeholders are replaced literally: no encoding or escaping is applied, so a secret used in the URL or in a JSON payload must not contain characters which would have to be encoded there.
+- **timeout**: Timeout of the request in milliseconds. Default is 5000. Regardless of this value, **SvcWatchDog** does not wait for the response longer than **shutdownTime**.
+- **verifySsl**: Set it to false if the application uses a self-signed HTTPS certificate. Default is true.
+
+The request is sent in the background, once per application run, both when the service is being stopped and when the application is being restarted due to missing UDP pings. Redirects are not followed and the proxy environment variables are ignored.
+The response only affects the log: HTTP status 2xx is logged as success and anything else as a warning. The only exception is a connection closed without a response, which is logged as information, because it is to be expected from an application that is stopping. In any case the application is terminated forcibly if it is still running when **shutdownTime** expires.
+The secrets are not written to the log in plain text. However, if a secret is configured in plain text, its encrypted version is logged (see the encryption notes below). Unless you configure a **password file**, anyone who can read the log can decrypt it, because the default master password is publicly known. If the section is not valid, an error is logged when **SvcWatchDog** starts and the request is not sent.
 
 ### **SMTP** sections:
 
@@ -191,6 +218,7 @@ Section parameters:
 
  - **smtpServerUrl**: SMTP server address, specified in the format expected by the **Curl** library. Refer to the provided examples and the Curl documentation for further guidance.
  - **sslFlag**: See [**Curl** documentation](https://curl.se/libcurl/c/CURLOPT_USE_SSL.html). Note that the values span from 0 to 3, 0 being **CURLUSESSL_NONE** and 3 being **CURLUSESSL_ALL**.
+ - **verifySsl**: Set it to false if the SMTP server uses a self-signed or otherwise untrusted SSL certificate. Default is true, which means that the certificate and the host name in it are verified.
  - **defaultSourceAddress**: The default "From" email address used when sending messages.
  - **username**: Optional SMTP username.
  - **password**: Optional SMTP password. For security reasons, it’s recommended to provide this value in encrypted form — refer to the encryption notes below for details.
@@ -198,7 +226,7 @@ Section parameters:
 
 ### **cryptoTools** section parameters:
 
-- **passwordFile**: Specifies the file that contains the master password used to decrypt SMTP credentials. If this parameter is omitted, a default hardcoded password will be applied. For more information, refer to the encryption notes below.
+- **passwordFile**: Specifies the file that contains the master password used to decrypt SMTP credentials and REST secrets. If this parameter is omitted, a default hardcoded password will be applied. For more information, refer to the encryption notes below.
 
 ## Application considerations
 
@@ -208,6 +236,19 @@ The following sections explain how to implement graceful shutdown and UDP ping m
 ### Graceful shutdown
 To enable graceful shutdown, your application must monitor the global Win32 event created by **SvcWatchDog**. The event name is provided to the application via the `SHUTDOWN_EVENT` environment variable.
 When **SvcWatchDog** receives a shutdown command, it signals this event. Your application should detect this signal and terminate cleanly, ensuring proper shutdown procedures are followed.
+
+### Shutdown via REST API
+Some applications cannot monitor the shutdown event, but they can be stopped via their REST API. To shut down such an application gracefully, configure the **shutdownRest** section (see above). An example for **Syncthing**:
+
+```json
+"shutdownRest": {
+  "url": "http://127.0.0.1:8384/rest/system/shutdown",
+  "headers": [ "X-API-Key: ${REST_SECRET_1}" ],
+  "secret1": "Syncthing API key, plain or encrypted"
+}
+```
+
+You can try the feature with **TestService.ps1**: append the arguments `"-RestPort", "8085", "-RestApiKey", "test service API key"` to **args** and enable the **shutdownRest** section in the default configuration file. Started this way, the script ignores the shutdown event and stops when it receives the REST request.
 
 ### UDP watchdog
 To enable **UDP ping monitoring**, your application must send periodic UDP packets to the **SvcWatchDog** process. **SvcWatchDog** listens for these packets, and if none are received within the specified timeout (configured via **watchdogTimeout**), it automatically restarts the application.
@@ -224,6 +265,8 @@ the encrypted version, recommending that you replace the original with the secur
 If you follow this recommendation, be sure to remove the plain text password from the log files as needed.
 
 In this way, **SvcWatchDog** eliminates the need for a separate encryption tool by proactively guiding you through the process.
+
+The same applies to the secrets of the **shutdownRest** section (**secret1**, **secret2** and **secret3**).
 
 The actual encryption method used is **AES-256/CBC/PKCS7**, compatible with the following openssl command:
 
@@ -283,7 +326,7 @@ This disclaimer is also included in the file [LICENSE-CNTService](LICENSE-CNTSer
 Thanks to Niels Lohmann and contributors!  
 The disclaimer for this library is included in file [LICENSE-jsonhpp](LICENSE-jsonhpp).
 
-- libcurl (<https://curl.se/libcurl/>) is being used for SMTP email delivery. Thanks to Daniel Stenberg and contributors!
+- libcurl (<https://curl.se/libcurl/>) is being used for SMTP email delivery and REST calls. Thanks to Daniel Stenberg and contributors!
 The disclaimer for this library is included in file [LICENSE-libcurl](LICENSE-libcurl).
 
 - Botan library (<https://botan.randombit.net/>) is being used for encryption and decryption purposes. Thanks to authors and contributors!

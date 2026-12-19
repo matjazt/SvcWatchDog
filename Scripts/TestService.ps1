@@ -1,3 +1,10 @@
+# Optional REST mode: if RestPort is specified, the script behaves like an application which knows nothing about SvcWatchDog's
+# shutdown event and can only be stopped via its REST API, by POST http://127.0.0.1:<RestPort>/shutdown with the HTTP header
+# X-API-Key: <RestApiKey>. See the shutdownRest section of the SvcWatchDog configuration file.
+param(
+    [int]$RestPort = 0,
+    [string]$RestApiKey = ""
+)
 
 filter Logger {"$(Get-Date -Format G): $_" | Out-File -Append "TestService.log"}
 
@@ -33,10 +40,34 @@ else {
     "SHUTDOWN_EVENT environment variable not set, continuing forever."  | Logger
 }
 
+if ($RestPort -gt 0) {
+    $listener = New-Object System.Net.HttpListener
+    $listener.Prefixes.Add("http://127.0.0.1:$RestPort/")
+    $listener.Start()
+    $pendingRequest = $listener.GetContextAsync()
+    "REST mode: ignoring the shutdown event, waiting for POST http://127.0.0.1:$RestPort/shutdown instead..." | Logger
+}
+
 $interval = 3
  
 while ($true) {
-    if (-not $shutdownEventName) {
+    if ($listener) {
+        # REST mode: wait for a request, timeout after $interval seconds
+        if ($pendingRequest.Wait($interval * 1000)) {
+            $context = $pendingRequest.Result
+            $accepted = $context.Request.HttpMethod -eq "POST" -and $context.Request.Url.AbsolutePath -eq "/shutdown" -and
+                (-not $RestApiKey -or $context.Request.Headers["X-API-Key"] -eq $RestApiKey)
+            $context.Response.StatusCode = if ($accepted) { 200 } else { 403 }
+            $context.Response.Close()
+            if ($accepted) {
+                "Shutdown requested via REST API. Exiting the loop." | Logger
+                break
+            }
+            "Rejected the request $($context.Request.HttpMethod) $($context.Request.Url.AbsolutePath)." | Logger
+            $pendingRequest = $listener.GetContextAsync()
+        }
+    }
+    elseif (-not $shutdownEventName) {
         Start-Sleep -Seconds $interval
     }
     # else wait for the event to be signaled, timeout after 10 seconds
@@ -61,5 +92,9 @@ while ($true) {
 
 # Dispose the UDP client
 $udpClient.Close()
+
+if ($listener) {
+    $listener.Stop()
+}
 
 "Script execution completed." | Logger
