@@ -196,7 +196,7 @@ bool RestClient::Configure(JsonConfig& cfg, const string& section)
     return true;
 }
 
-bool RestClient::Call(int maxTimeout, bool disconnectExpected) const
+bool RestClient::Call(int maxTimeout) const
 {
     if (!m_configured)
     {
@@ -205,7 +205,7 @@ bool RestClient::Call(int maxTimeout, bool disconnectExpected) const
 
     const int timeout = (maxTimeout > 0 && maxTimeout < m_timeout) ? maxTimeout : m_timeout;
     const string request = m_method + " " + m_urlTemplate;
-    LOGSTR(Information) << "calling " << request << ", timeout " << timeout << " ms";
+    LOGSTR() << "calling " << request << ", timeout " << timeout << " ms";
 
     auto curl = curl_easy_init();
     if (!curl)
@@ -273,14 +273,9 @@ bool RestClient::Call(int maxTimeout, bool disconnectExpected) const
     {
         LOGSTR(Information) << request << " succeeded: " << outcome;
     }
-    else if (disconnectExpected && status == 0 && (res == CURLE_GOT_NOTHING || res == CURLE_RECV_ERROR))
-    {
-        LOGSTR(Information) << request << ": the connection was closed before the response arrived, which is fine if the server is "
-                            << "stopping: " << outcome;
-    }
     else
     {
-        LOGSTR(Warning) << request << " failed: " << outcome;
+        LOGSTR(Information) << request << " failed: " << outcome;
     }
 
     if (!response.empty())

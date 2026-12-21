@@ -818,7 +818,7 @@ void SvcWatchDog::InitiateProcessShutdown()
                 {
                     try
                     {
-                        m_shutdownRest.Call(maxTimeout, true);
+                        m_shutdownRest.Call(maxTimeout);
                     }
                     catch (const exception& e)
                     {

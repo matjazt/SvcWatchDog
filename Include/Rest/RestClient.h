@@ -54,9 +54,7 @@ class RestClient
     // Performs the request and returns true if the server replied with HTTP status 2xx. The method doesn't change the object, so it
     // can be called from any thread once the object is configured.
     // maxTimeout: if positive, it limits the configured timeout (milliseconds).
-    // disconnectExpected: set it if the request is supposed to stop the server, which means the connection might get closed without a
-    // response - this isn't reported as a problem then.
-    bool Call(int maxTimeout = 0, bool disconnectExpected = false) const;
+    bool Call(int maxTimeout = 0) const;
 
    private:
     bool m_configured;
